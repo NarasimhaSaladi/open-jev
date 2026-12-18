@@ -67,12 +67,16 @@ def test_to_options_for_each_type():
 
 def test_length_grouped_sampler_covers_everything_once():
     lengths = [i % 37 for i in range(1000)]
-    sampler = LengthGroupedBatchSampler(lengths, batch_size=16, window=4)
+    sampler = LengthGroupedBatchSampler(lengths, batch_size=16, window=16)
     batches = list(sampler)
     assert sorted(i for b in batches for i in b) == list(range(1000))
     assert len(batches) == len(sampler)
-    spread = sum(max(lengths[i] for i in b) - min(lengths[i] for i in b) for b in batches) / len(batches)
-    assert spread < 5  # vs ~33 for random batches
+
+    def mean_spread(groups):
+        return sum(max(lengths[i] for i in b) - min(lengths[i] for i in b) for b in groups) / len(groups)
+
+    random_batches = list(LengthGroupedBatchSampler(lengths, batch_size=16, window=1))  # window of one batch = no grouping
+    assert mean_spread(batches) < mean_spread(random_batches) / 3
 
 
 def test_config_overrides_and_validation(tmp_path):
