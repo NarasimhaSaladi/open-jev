@@ -1,118 +1,175 @@
+<div align="center">
+
 # open-jev
 
-Answer **multiple-choice**, **yes/no** and **1–5 score** questions about a piece of text with a small LLM
-(Qwen3-0.6B) and a lightweight option-scoring head. The model reads every option in **one forward pass**,
-its scores **do not depend on the order the options are listed in**, and it trains on a **4 GB laptop GPU**.
+**One forward pass. Any number of options. Same answer in any order.**
 
-> Inspired by [avbiswas/bev-train](https://github.com/avbiswas/bev-train) (Neural Breakdown with AVB), which
-> introduced the shared-position / isolated-option attention idea and the
-> [bev-decision-150K](https://huggingface.co/datasets/avbiswas/bev-decision-150K) dataset used here.
-> open-jev is an independent re-implementation with a different head, objective, data pipeline and tooling.
+A small LLM (Qwen3-0.6B) that answers multiple-choice, yes/no and 1–5 rating questions about any text,
+fine-tuned with LoRA on a **4 GB laptop GPU**.
+
+![Python](https://img.shields.io/badge/python-3.10-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)
+![Transformers](https://img.shields.io/badge/🤗_Transformers-Qwen3--0.6B-FFD21E)
+![PEFT](https://img.shields.io/badge/PEFT-LoRA-8A2BE2)
+![Tests](https://img.shields.io/badge/tests-19_passing-2EA44F)
+![License](https://img.shields.io/badge/license-MIT-blue)
+
+</div>
+
+---
+
+## At a glance
+
+| | |
+|---|---|
+| 🎯 **61.6% accuracy** on 2,000 held-out questions | vs **34.7%** random guessing, across 3 question types |
+| 📏 **77.8% within ±1** on 5-point ratings | an ordinal loss teaches the model that 4 is closer to 5 than 1 is |
+| 🌡️ **0.043 calibration error (ECE)** | when it says 70% sure, it is right about 70% of the time |
+| 💻 **2.7 GB peak GPU memory, 37 min** | trained on an RTX 3050 Laptop with bf16, LoRA and gradient checkpointing |
+| 🔀 **Permutation invariant by construction** | reordering the options cannot change the scores, and unit tests prove it |
+
+## The problem
+
+Ask an LLM a multiple-choice question and the answer often changes when you **shuffle the options**:
+models favour whatever comes first, or copy wording from a neighbouring option. Scoring each option
+separately fixes that but costs one forward pass per option.
+
+open-jev scores **all options in a single pass** while making the order **mathematically irrelevant**.
 
 ## How it works
+
+```mermaid
+flowchart LR
+    subgraph Packed["One packed sequence"]
+        C["Context<br/>task · question · input"]
+        O1["Option 1"]
+        O2["Option 2"]
+        On["Option N"]
+        A["Answer:"]
+    end
+    C --> O1 & O2 & On
+    O1 & O2 & On --> A
+    Packed --> B["Qwen3-0.6B<br/>first 20 layers<br/>LoRA on last 4"]
+    B --> H["Option scorer<br/>2-layer transformer,<br/>no positional encoding"]
+    H --> P["Probability per option"]
+```
+
+1. **Shared positions**: every option starts at the *same* position id, so no option is "first".
+2. **Isolated attention**: a custom attention mask lets each option see the context and itself, **never
+   another option**. Only the answer slot sees everything.
+3. **Order-free head**: option vectors (last token + mean pool) pass through a small transformer with **no
+   positional encoding**. The answer slot then scores each option with a dot product, so it handles any number
+   of options.
+4. **Task-aware loss**: cross-entropy over real options, plus an **ordinal penalty** for rating questions and
+   optional per-task weights.
+
+<details>
+<summary><b>Token-level layout and mask rule</b></summary>
 
 ```
 [ Task hint | Question | Input state | "Options:" ] [ - option 1 ] [ - option 2 ] ... [ "Answer:" ]
   segment 0 (context)                                 segment 1      segment 2         segment -1
 ```
 
-1. **Packing** (`open_jev/packing.py`): every token gets a *segment id*. All options start at the **same
-   position id** right after the context, and the answer prompt starts after the longest option.
-2. **Attention mask**: built on the fly from segment ids. Options see the context and themselves but
-   **never each other**; the answer prompt sees everything. So no option is "first" and none can copy from
-   another. The mask is a compact boolean tensor (SDPA) instead of a float `L×L` matrix per example.
-3. **Backbone**: the first 20 of Qwen3-0.6B's 28 layers, frozen in bf16, with **LoRA** on the attention
-   projections of the last *k* layers (optionally the MLPs too).
-4. **Option scorer** (`open_jev/model.py`): each option is represented by its last-token state **plus the mean
-   of its tokens**, projected to a small width. A 2-layer transformer *without positional encoding* mixes a
-   task token, the answer slot and the options (permutation-equivariant), then the answer slot scores every
-   option with a scaled dot product, which works for any number of options.
-5. **Objective** (`open_jev/losses.py`): cross-entropy with label smoothing over *real* options only, an
-   **ordinal expected-distance penalty** for score questions (predicting 3 for a true 4 costs less than
-   predicting 0), and optional per-task weights.
-
-## What is different from the original
-
-| Area | bev-train | open-jev |
-|---|---|---|
-| Attention mask | float32 `L×L` built per example in Python loops, shipped from workers | int segment ids per example; boolean mask built vectorised on the GPU |
-| Option features | last content token | last token **+ mean-pooled option tokens** |
-| Head | custom attention blocks at backbone width | projected to head width, `nn.TransformerEncoder` with role/task embeddings |
-| Score questions | plain cross-entropy | cross-entropy **+ ordinal penalty**; reports MAE and within-1 accuracy |
-| Long inputs | keep the first N tokens | keep **head and tail** with an ellipsis |
-| Batching | random | **length-grouped** batches (less padding) |
-| Backbone precision | fp32 weights | bf16 frozen weights, optional gradient checkpointing (fits 4 GB) |
-| Metrics | accuracy, per-task accuracy, yes/no AUC | + NLL, calibration (ECE), yes/no Brier, macro accuracy |
-| Checkpoints | `torch.load` pickles | **safetensors only**, full config saved and verified on load |
-| Accumulation | final partial group dropped | partial group stepped with the correct scale |
-| Config | raw dicts | typed dataclasses, unknown-key errors, `--set a.b=value` overrides |
-| Tokenizer | hard-coded model name | follows `model.name` |
-| Tests | none | packing, mask, **permutation invariance**, isolation, padding, loss, metrics, checkpoints |
-
-## Setup
-
-Install [uv](https://docs.astral.sh/uv/), then:
-
-```bash
-uv sync
+```
+allowed(q, k) = causal(q, k)
+                AND (k is context OR seg(k) == seg(q) OR q is answer)
+                AND neither q nor k is padding
 ```
 
-On Windows and Linux this installs the CUDA 12.6 PyTorch build automatically. The first run downloads
-Qwen3-0.6B and the dataset from the Hugging Face Hub. To keep them off a small system drive, set `HF_HOME`
-(and `UV_CACHE_DIR`) to a folder on a larger disk.
+The mask is derived on the GPU from one integer per token. Data workers send `O(L)` ints per example instead
+of an `L×L` float matrix.
+</details>
 
-## Usage
+## Try it
 
 ```bash
-# unit tests (tiny random model, no GPU needed)
-uv run pytest
-
-# overfit 16 questions: train accuracy should reach 1.0
-uv run python -m open_jev train configs/smoke.yaml
-
-# 4 GB laptop GPU run (20K questions, LoRA + gradient checkpointing)
-uv run python -m open_jev train configs/laptop.yaml
-
-# larger GPU, full training split
-uv run python -m open_jev train configs/full.yaml
-
-# override any config value from the command line
-uv run python -m open_jev train configs/laptop.yaml --set optim.epochs=2 loss.ordinal_weight=1.0
-
-# evaluate a checkpoint
-uv run python -m open_jev eval runs/<run>/checkpoints/best --max-questions 2000
-
-# answer one question
 uv run python -m open_jev predict runs/<run>/checkpoints/best \
-  --state "The movie was a delight from start to finish." \
-  --question '{"type": "score", "instructions": "How positive is this review?", "criteria": ["Very negative", "Negative", "Neutral", "Positive", "Very positive"]}'
+  --state "The movie was a delight from start to finish, the cast is superb and I would happily watch it again." \
+  --question '{"type": "score", "instructions": "How positive is this review?",
+               "criteria": ["Very negative", "Negative", "Neutral", "Positive", "Very positive"]}'
 ```
 
-Each run writes `config.yaml`, `metrics.jsonl`, `summary.json` and `checkpoints/{best,last,final}` under
-`runs/<name>-<timestamp>/`. A checkpoint holds only the LoRA adapter and head (a few MB) plus the config. The
-base model is loaded from the Hub.
+Real output from the laptop checkpoint:
+
+```json
+{
+  "type": "score",
+  "answer": 3,
+  "expected_score": 3.12,
+  "probabilities": [0.017, 0.054, 0.043, 0.562, 0.324]
+}
+```
+
+"Positive" gets 56% and "Very positive" 32%: a sensible, calibrated spread rather than an overconfident guess.
 
 ## Results
 
-`configs/laptop.yaml` trained on a single **RTX 3050 Laptop GPU (4 GB)**: 20K training questions, one epoch
-(313 optimizer steps at an effective batch of 64), about 37 minutes, peak about 2.7 GB of GPU memory. Evaluation
-used 2,000 held-out test questions. Best checkpoint at step 300:
+Laptop run: `configs/laptop.yaml`, RTX 3050 Laptop GPU (4 GB). It used 20K training questions (about 8% of
+the training split), one epoch, 313 optimizer steps at an effective batch size of 64, and was evaluated on
+2,000 held-out test questions.
 
 | Metric | open-jev | Random guess | Majority label |
 |---|---|---|---|
 | Accuracy (all) | **61.6%** | 34.7% | – |
-| Choice accuracy | **61.3%** | 26.3% | – |
+| Multiple-choice accuracy | **61.3%** | 26.3% | – |
 | Yes/no accuracy | **70.7%** | 50.0% | 66.3% |
-| Yes/no AUC | **0.714** | 0.5 | 0.5 |
-| Score accuracy (5 levels) | **46.4%** | 23.0% | 21.7% |
-| Score within ±1 level | **77.8%** | – | – |
-| Score MAE (expected level) | **0.88** | – | – |
-| Calibration error (ECE) | **0.043** | – | – |
+| Yes/no ROC-AUC | **0.714** | 0.5 | 0.5 |
+| Rating accuracy (5 levels) | **46.4%** | 23.0% | 21.7% |
+| Rating within ±1 level | **77.8%** | – | – |
+| Rating MAE | **0.88** | – | – |
+| Expected calibration error | **0.043** | – | – |
 
-These come from a single seed and a small budget (about 8% of the training data). The full config is expected to do
-considerably better. The laptop run is meant to show that the method trains end-to-end on consumer hardware.
+These come from a single seed on a small budget. `configs/full.yaml` trains on the full split on a larger GPU.
 
-## Question format
+## Engineering highlights
+
+- **Fits in 4 GB**: bf16 frozen weights, LoRA adapters, gradient checkpointing, a truncated 20-layer
+  backbone and length-grouped batches that minimise padding.
+- **Correctness tests**: 19 unit tests run on a tiny random Qwen3 in seconds. They cover permutation
+  invariance (with both the SDPA and eager attention backends), option isolation, padding invariance,
+  loss/metric maths and checkpoint round-trips.
+- **Safe, small checkpoints**: only the LoRA adapter and head (a few MB) are saved, as **safetensors** with the
+  full config. Loading checks that the architecture matches.
+- **Reproducible configs**: typed dataclass configs in YAML, unknown keys are errors, and any value can be
+  overridden with `--set optim.lr=3e-4`.
+- **Beyond accuracy**: NLL, calibration (ECE), Brier score, ROC-AUC, rating MAE and within-1 accuracy,
+  logged per step to `metrics.jsonl`.
+- **Training details done right**: the head runs in fp32 inside bf16 autocast, the final partial
+  gradient-accumulation group is stepped with the correct scale, and long inputs keep both their **start and
+  end**.
+
+## Quick start
+
+```bash
+# install (uv picks the CUDA 12.6 PyTorch build on Windows/Linux)
+uv sync
+
+# run the unit tests (CPU, ~5 s)
+uv run pytest
+
+# sanity check: overfit 16 questions to 100% in under a minute
+uv run python -m open_jev train configs/smoke.yaml
+
+# real training on a 4 GB GPU
+uv run python -m open_jev train configs/laptop.yaml
+
+# evaluate a checkpoint
+uv run python -m open_jev eval runs/<run>/checkpoints/best --max-questions 2000
+```
+
+| Config | Purpose |
+|---|---|
+| `smoke.yaml` | overfit a few questions to verify the pipeline |
+| `laptop.yaml` | 4 GB GPU, 20K questions |
+| `head_only.yaml` | ablation: frozen backbone, train only the head |
+| `full.yaml` | full training split on a larger GPU |
+
+The first run downloads Qwen3-0.6B and the dataset from the Hugging Face Hub. Set `HF_HOME` to put them on a
+larger disk.
+
+<details>
+<summary><b>Question format</b></summary>
 
 ```json
 {"type": "choice", "instructions": "What is the intent of this citation?",
@@ -120,8 +177,10 @@ considerably better. The laptop run is meant to show that the method trains end-
 {"type": "noul",   "instructions": "Is the answer yes, given the evidence?"}
 {"type": "score",  "instructions": "How positive is this review?", "criteria": ["Very negative", "Negative", "Neutral", "Positive", "Very positive"]}
 ```
+</details>
 
-## Project layout
+<details>
+<summary><b>Project layout</b></summary>
 
 ```
 open_jev/
@@ -130,15 +189,43 @@ open_jev/
   data.py        dataset flattening, length-grouped sampler, collation
   model.py       backbone loading, LoRA, option scorer
   losses.py      multi-task loss with ordinal penalty
-  metrics.py     accuracy, NLL, ECE, AUC, Brier, score MAE
+  metrics.py     accuracy, NLL, ECE, AUC, Brier, rating MAE
   engine.py      device/autocast helpers, evaluation, Predictor
   trainer.py     training loop
   checkpoint.py  safetensors checkpoints
   cli.py         train / eval / predict
-configs/         smoke, laptop (4 GB), head_only (ablation), full
-tests/
+configs/         smoke, laptop, head_only, full
+tests/           19 unit tests
 ```
+</details>
+
+## Acknowledgements
+
+The shared-position / isolated-option attention idea and the
+[bev-decision-150K](https://huggingface.co/datasets/avbiswas/bev-decision-150K) dataset come from
+[avbiswas/bev-train](https://github.com/avbiswas/bev-train) (Neural Breakdown with AVB). open-jev is an
+independent re-implementation that keeps that core design and adds a new head, objective, data pipeline,
+metrics, tests and low-memory training.
+
+<details>
+<summary><b>Detailed comparison with bev-train</b></summary>
+
+| Area | bev-train | open-jev |
+|---|---|---|
+| Attention mask | float32 `L×L` built per example in Python loops | int segment ids; boolean mask built on the GPU |
+| Option features | last content token | last token **+ mean-pooled option tokens** |
+| Head | custom attention blocks at backbone width | projected width, `nn.TransformerEncoder` with role/task embeddings |
+| Rating questions | plain cross-entropy | cross-entropy **+ ordinal penalty**, MAE and within-1 metrics |
+| Long inputs | keep the first N tokens | keep **head and tail** with an ellipsis |
+| Batching | random | **length-grouped** |
+| Backbone precision | fp32 weights | bf16 frozen weights, optional gradient checkpointing |
+| Metrics | accuracy, per-task accuracy, yes/no AUC | + NLL, ECE, Brier, macro accuracy |
+| Checkpoints | `torch.load` pickles | **safetensors**, config verified on load |
+| Gradient accumulation | final partial group dropped | partial group stepped with correct scale |
+| Config | raw dicts | typed dataclasses, `--set` overrides |
+| Tests | none | 19, including permutation invariance |
+</details>
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The dataset and the Qwen3 weights have their own licenses.
+MIT, see [LICENSE](LICENSE). The dataset and Qwen3 weights have their own licenses.
