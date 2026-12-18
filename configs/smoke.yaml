@@ -1,0 +1,24 @@
+# Sanity check: overfit 16 questions. Train accuracy should reach 1.0 and loss approach 0.
+seed: 0
+model:
+  num_layers: 20
+  dtype: bfloat16
+lora:
+  last_k_layers: 4
+head:
+  dropout: 0.0
+data:
+  max_train_questions: 16
+  max_eval_questions: 0
+  max_state_tokens: 384
+  batch_size: 8
+  num_workers: 0
+optim:
+  epochs: 40
+  lr_lora: 3.0e-4
+  lr_head: 1.0e-3
+  warmup_ratio: 0.05
+logging:
+  log_every: 10
+  eval_every: 100000
+  save_every: 100000

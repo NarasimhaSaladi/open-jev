@@ -1,0 +1,23 @@
+# Ablation: frozen backbone, only the option-scoring head trains (fast, no backbone gradients).
+seed: 0
+model:
+  num_layers: 20
+  dtype: bfloat16
+lora:
+  last_k_layers: 0
+head:
+  dropout: 0.1
+data:
+  max_train_questions: 20000
+  max_eval_questions: 2000
+  max_state_tokens: 384
+  batch_size: 16
+  num_workers: 2
+optim:
+  epochs: 1
+  lr_head: 5.0e-4
+  grad_accum_steps: 4
+logging:
+  log_every: 10
+  eval_every: 100
+  save_every: 100

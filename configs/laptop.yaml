@@ -1,0 +1,37 @@
+# Fits a 4 GB laptop GPU (tested on an RTX 3050 Laptop): bf16 frozen weights, LoRA on the last
+# 4 of 20 kept layers, gradient checkpointing, micro-batches of 8 with 8 accumulation steps (effective 64).
+seed: 0
+model:
+  name: Qwen/Qwen3-0.6B
+  num_layers: 20
+  dtype: bfloat16
+  gradient_checkpointing: true
+lora:
+  last_k_layers: 4
+  r: 8
+  alpha: 16
+head:
+  dim: 512
+  num_layers: 2
+  dropout: 0.1
+  pooling: last+mean
+data:
+  max_train_questions: 20000
+  max_eval_questions: 2000
+  max_state_tokens: 384
+  max_option_tokens: 48
+  batch_size: 8
+  num_workers: 2
+loss:
+  ordinal_weight: 0.5
+  label_smoothing: 0.05
+optim:
+  epochs: 1
+  lr_lora: 2.0e-4
+  lr_head: 5.0e-4
+  grad_accum_steps: 8
+  warmup_ratio: 0.05
+logging:
+  log_every: 10
+  eval_every: 100
+  save_every: 100
