@@ -109,7 +109,7 @@ def segment_attention_mask(segment_ids: torch.Tensor) -> torch.Tensor:
     query, key = segment_ids[:, :, None], segment_ids[:, None, :]
     causal = torch.ones(length, length, dtype=torch.bool, device=segment_ids.device).tril()
     visible = (key == CONTEXT) | (key == query) | (query == ANSWER)
-    allowed = causal & visible & (key != PAD)
+    allowed = causal & visible & (key != PAD) & (query != PAD)
     # Padding queries attend to themselves only, so no softmax row is empty (which would produce NaN)
     eye = torch.eye(length, dtype=torch.bool, device=segment_ids.device)
     allowed |= (query == PAD) & eye
