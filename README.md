@@ -92,6 +92,26 @@ Each run writes `config.yaml`, `metrics.jsonl`, `summary.json` and `checkpoints/
 `runs/<name>-<timestamp>/`. A checkpoint holds only the LoRA adapter and head (a few MB) plus the config. The
 base model is loaded from the Hub.
 
+## Results
+
+`configs/laptop.yaml` trained on a single **RTX 3050 Laptop GPU (4 GB)**: 20K training questions, one epoch
+(313 optimizer steps at an effective batch of 64), about 37 minutes, peak about 2.7 GB of GPU memory. Evaluation
+used 2,000 held-out test questions. Best checkpoint at step 300:
+
+| Metric | open-jev | Random guess | Majority label |
+|---|---|---|---|
+| Accuracy (all) | **61.6%** | 34.7% | – |
+| Choice accuracy | **61.3%** | 26.3% | – |
+| Yes/no accuracy | **70.7%** | 50.0% | 66.3% |
+| Yes/no AUC | **0.714** | 0.5 | 0.5 |
+| Score accuracy (5 levels) | **46.4%** | 23.0% | 21.7% |
+| Score within ±1 level | **77.8%** | – | – |
+| Score MAE (expected level) | **0.88** | – | – |
+| Calibration error (ECE) | **0.043** | – | – |
+
+These come from a single seed and a small budget (about 8% of the training data). The full config is expected to do
+considerably better. The laptop run is meant to show that the method trains end-to-end on consumer hardware.
+
 ## Question format
 
 ```json
