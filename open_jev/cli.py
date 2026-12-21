@@ -20,7 +20,7 @@ def main(argv: list[str] | None = None) -> None:
     train.add_argument("--device")
 
     evaluate = commands.add_parser("eval", help="evaluate a checkpoint on a dataset split")
-    evaluate.add_argument("checkpoint")
+    evaluate.add_argument("checkpoint", help="checkpoint folder or Hugging Face repo id (user/repo)")
     evaluate.add_argument("--split", default="test")
     evaluate.add_argument("--max-questions", type=int, default=1000)
     evaluate.add_argument("--batch-size", type=int, default=16)
@@ -28,7 +28,7 @@ def main(argv: list[str] | None = None) -> None:
     evaluate.add_argument("--device")
 
     predict = commands.add_parser("predict", help="answer one question")
-    predict.add_argument("checkpoint")
+    predict.add_argument("checkpoint", help="checkpoint folder or Hugging Face repo id (user/repo)")
     predict.add_argument("--state", required=True, help="the input text (or @path/to/file.txt)")
     predict.add_argument("--question", required=True, help="question JSON (or @path/to/question.json)")
     predict.add_argument("--device")

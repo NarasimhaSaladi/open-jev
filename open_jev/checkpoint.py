@@ -35,6 +35,18 @@ def save_checkpoint(model: JevModel, config: Config, directory: str | Path, step
     return directory
 
 
+def resolve_checkpoint(location: str | Path) -> Path:
+    """Returns a local checkpoint directory, downloading ``user/repo`` (or ``user/repo@revision``) from the Hub."""
+    path = Path(location)
+    if path.exists() or isinstance(location, Path) or str(location).count("/") != 1 or "\\" in str(location):
+        return path
+    from huggingface_hub import snapshot_download
+
+    repo_id, _, revision = str(location).partition("@")
+    return Path(snapshot_download(repo_id, revision=revision or None,
+                                  allow_patterns=["meta.json", "*.safetensors"]))
+
+
 def read_meta(directory: str | Path) -> dict:
     path = Path(directory) / "meta.json"
     if not path.exists():
@@ -49,7 +61,7 @@ def load_weights_into(model: JevModel, directory: str | Path, config: Config) ->
     """Loads saved adapter + head weights into a freshly built model with the same architecture."""
     from peft import PeftModel, set_peft_model_state_dict
 
-    directory = Path(directory)
+    directory = resolve_checkpoint(directory)
     meta = read_meta(directory)
     saved = Config.from_dict(meta["config"]).architecture()
     if saved != config.architecture():
@@ -65,6 +77,7 @@ def load_weights_into(model: JevModel, directory: str | Path, config: Config) ->
 
 
 def load_checkpoint(directory: str | Path, device: torch.device | str = "cpu") -> tuple[JevModel, Config, dict]:
+    directory = resolve_checkpoint(directory)
     meta = read_meta(directory)
     config = Config.from_dict(meta["config"])
     config.model.gradient_checkpointing = False
