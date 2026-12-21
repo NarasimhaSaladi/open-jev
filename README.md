@@ -7,6 +7,7 @@
 A small LLM (Qwen3-0.6B) that answers multiple-choice, yes/no and 1–5 rating questions about any text,
 fine-tuned with LoRA on a **4 GB laptop GPU**.
 
+[![Model on Hugging Face](https://img.shields.io/badge/🤗_Model-NarasimhaSaladi%2Fopen--jev-FFD21E)](https://huggingface.co/NarasimhaSaladi/open-jev)
 ![Python](https://img.shields.io/badge/python-3.10-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)
 ![Transformers](https://img.shields.io/badge/🤗_Transformers-Qwen3--0.6B-FFD21E)
@@ -83,8 +84,11 @@ of an `L×L` float matrix.
 
 ## Try it
 
+The trained checkpoint is on the Hugging Face Hub at
+[NarasimhaSaladi/open-jev](https://huggingface.co/NarasimhaSaladi/open-jev) and downloads automatically:
+
 ```bash
-uv run python -m open_jev predict runs/<run>/checkpoints/best \
+uv run python -m open_jev predict NarasimhaSaladi/open-jev \
   --state "The movie was a delight from start to finish, the cast is superb and I would happily watch it again." \
   --question '{"type": "score", "instructions": "How positive is this review?",
                "criteria": ["Very negative", "Negative", "Neutral", "Positive", "Very positive"]}'
@@ -154,8 +158,8 @@ uv run python -m open_jev train configs/smoke.yaml
 # real training on a 4 GB GPU
 uv run python -m open_jev train configs/laptop.yaml
 
-# evaluate a checkpoint
-uv run python -m open_jev eval runs/<run>/checkpoints/best --max-questions 2000
+# evaluate a checkpoint (local folder or Hub repo id)
+uv run python -m open_jev eval NarasimhaSaladi/open-jev --max-questions 2000
 ```
 
 | Config | Purpose |
