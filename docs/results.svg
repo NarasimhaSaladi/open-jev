@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" role="img" aria-label="Bar chart: open-jev against random guessing. All 61.6 vs 34.7, multiple choice 61.3 vs 26.3, yes/no 70.7 vs 50.0, rating 46.4 vs 23.0 percent" font-family="Segoe UI,Helvetica,Arial,sans-serif">
+<rect width="860" height="360" rx="14" fill="#0d1117" stroke="#30363d"/>
+<text x="28" y="38" fill="#f0f6fc" font-size="20" font-weight="600">Accuracy on 2,000 held-out questions</text>
+<text x="28" y="61" fill="#9da7b3" font-size="13">Qwen3-0.6B with LoRA, trained in 37 minutes on a 4 GB laptop GPU, single seed</text>
+<rect x="28" y="76" width="12" height="12" rx="3" fill="#6e7681"/><text x="46" y="87" fill="#c9d1d9" font-size="13">Random guess</text>
+<rect x="218" y="76" width="12" height="12" rx="3" fill="#a371f7"/><text x="236" y="87" fill="#c9d1d9" font-size="13">open-jev</text>
+<text x="28" y="133" fill="#c9d1d9" font-size="14">All questions</text>
+<rect x="250" y="110" width="149.2" height="17" rx="4" fill="#6e7681"/><text x="407.2" y="123" fill="#f0f6fc" font-size="13">34.7%</text>
+<rect x="250" y="131" width="264.9" height="17" rx="4" fill="#a371f7"/><text x="522.9" y="144" fill="#f0f6fc" font-size="13">61.6%</text>
+<text x="832" y="134" text-anchor="end" fill="#7ee787" font-size="17" font-weight="600">+26.9 pts</text>
+<text x="28" y="195" fill="#c9d1d9" font-size="14">Multiple choice</text>
+<rect x="250" y="172" width="113.1" height="17" rx="4" fill="#6e7681"/><text x="371.1" y="185" fill="#f0f6fc" font-size="13">26.3%</text>
+<rect x="250" y="193" width="263.6" height="17" rx="4" fill="#a371f7"/><text x="521.6" y="206" fill="#f0f6fc" font-size="13">61.3%</text>
+<text x="832" y="196" text-anchor="end" fill="#7ee787" font-size="17" font-weight="600">+35.0 pts</text>
+<text x="28" y="257" fill="#c9d1d9" font-size="14">Yes / no</text>
+<rect x="250" y="234" width="215.0" height="17" rx="4" fill="#6e7681"/><text x="473.0" y="247" fill="#f0f6fc" font-size="13">50.0%</text>
+<rect x="250" y="255" width="304.0" height="17" rx="4" fill="#a371f7"/><text x="562.0" y="268" fill="#f0f6fc" font-size="13">70.7%</text>
+<text x="832" y="258" text-anchor="end" fill="#7ee787" font-size="17" font-weight="600">+20.7 pts</text>
+<text x="28" y="319" fill="#c9d1d9" font-size="14">Rating, 5 levels</text>
+<rect x="250" y="296" width="98.9" height="17" rx="4" fill="#6e7681"/><text x="356.9" y="309" fill="#f0f6fc" font-size="13">23.0%</text>
+<rect x="250" y="317" width="199.5" height="17" rx="4" fill="#a371f7"/><text x="457.5" y="330" fill="#f0f6fc" font-size="13">46.4%</text>
+<text x="832" y="320" text-anchor="end" fill="#7ee787" font-size="17" font-weight="600">+23.4 pts</text>
+</svg>

@@ -13,7 +13,11 @@ fine-tuned with LoRA on a **4 GB laptop GPU**.
 ![Transformers](https://img.shields.io/badge/🤗_Transformers-Qwen3--0.6B-FFD21E)
 ![PEFT](https://img.shields.io/badge/PEFT-LoRA-8A2BE2)
 ![Tests](https://img.shields.io/badge/tests-19_passing-2EA44F)
-![License](https://img.shields.io/badge/license-MIT-blue)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[Results](#results) · [How it works](#how-it-works) · [Try it](#try-it) · [Quick start](#quick-start) · [Engineering](#engineering-highlights) · [Credits](#acknowledgements)
+
+<img src="docs/results.svg" width="760" alt="Bar chart of accuracy against random guessing: all questions 61.6 vs 34.7 percent, multiple choice 61.3 vs 26.3, yes/no 70.7 vs 50.0, 5-level rating 46.4 vs 23.0">
 
 </div>
 
@@ -53,6 +57,15 @@ flowchart LR
     Packed --> B["Qwen3-0.6B<br/>first 20 layers<br/>LoRA on last 4"]
     B --> H["Option scorer<br/>2-layer transformer,<br/>no positional encoding"]
     H --> P["Probability per option"]
+
+    classDef ctx fill:#1f3a5f,color:#e6f1ff,stroke:#58a6ff
+    classDef opt fill:#4a2a10,color:#ffe8d6,stroke:#f0883e
+    classDef model fill:#33235c,color:#efe6ff,stroke:#a371f7
+    classDef out fill:#173d24,color:#dcffe4,stroke:#3fb950
+    class C,A ctx
+    class O1,O2,On opt
+    class B,H model
+    class P out
 ```
 
 1. **Shared positions**: every option starts at the *same* position id, so no option is "first".
